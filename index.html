@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>moveableText</title>
+    <style>
+        *{
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            background: #f5f5f5;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+        }
+        canvas{
+            background: #fff;
+            display: block;
+            width: 1220px;
+            min-height: 100vh;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        @media (max-width: 768px) {
+            body {
+                justify-content: flex-start;
+                align-items: flex-start;
+                padding: 10px;
+            }
+            canvas {
+                width: 1220px;
+                height: auto;
+                min-height: 100vh;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas></canvas>
+</body>
+<script>
+const CONTENT=`从此之后，四婶也就不再提起祥林嫂。
+但有一年的秋季，大约是得到祥林嫂好运的消息之后的又过了两个新年，她竟又站在四叔家的堂前了。桌上放着一个荸荠式的圆篮，檐下一个小铺盖。她仍然头上扎着白头绳，乌裙，蓝夹祆，月白背心，脸色青黄，只是两颊上已经消失了血色，顺着眼，眼角上带些泪痕，眼光也没有先前那样精神了。而且仍然是卫老婆子领着，显出慈悲模样，絮絮的对四婶说："……这实在是叫作'天有不测风云'，她的男人是坚实人，谁知道年纪轻轻，就会断送在伤寒上？本来已经好了的，吃了一碗冷饭，复发了。幸亏有儿子；她又能做，打柴摘茶养蚕都来得，本来还可以守着，谁知道那孩子又会给狼衔去的呢？春天快完了，村上倒反来了狼，谁料到？现在她只剩了一个光身了。大伯来收屋，又赶她。她真是走投无路了，只好来求老主人。好在她现在已经再没有什么牵挂，太太家里又凑巧要换人，所以我就领她来。——我想，熟门熟路，比生手实在好得多……"
+"我真傻，真的，"祥林嫂抬起她没有神采的眼睛来，接着说。"我单知道下雪的时候野兽在山坳里没有食吃，会到村里来；我不知道春天也会有。我一清早起来就开了门，拿小篮盛了一篮豆，叫我们的阿毛坐在门槛上剥豆去。他是很听话的，我的话句句听；他出去了。我就在屋后劈柴，掏米，米下了锅，要蒸豆。我叫阿毛，没有应，出去口看，只见豆撒得一地，没有我们的阿毛了。他是不到别家去玩的；各处去一问，果然没有。我急了，央人出去寻。直到下半天，寻来寻去寻到山坳里，看见刺柴上桂着一只他的小鞋。大家都说，糟了，怕是遭了狼了。再进去；他果然躺在草窠里，肚里的五脏已经都给吃空了，手上还紧紧的捏着那只小篮呢。……"她接着但是呜咽，说不出成句的话来。四婶起刻还踌躇，待到听完她自己的话，眼圈就有些红了。她想了一想，便教拿圆篮和铺盖到下房去。卫老婆子仿佛卸了一肩重担似的嘘一口气；祥林嫂比初来时候神气舒畅些，不待指引，自己驯熟的安放了铺盖。她从此又在鲁镇做女工了。
+大家仍然叫她祥林嫂。`;
+const FONT_SIZE = 30;
+
+
+class Char{
+    constructor(originX, originY, char, id, ratio){
+        this.originX = originX;
+        this.originY = originY;
+        // 初始位置也乘以像素比例
+        this.x = this.#random(0, 1000) * ratio;
+        this.y = this.#random(500, 560) * ratio;
+        this.char = char;
+        this.size = FONT_SIZE * ratio; // 字体大小乘以像素比例
+        this.id = id; // 每个字符的唯一ID
+        this.isFixed = false; // 默认不固定
+        this.hasArrived = false; // 标记是否已到达目标位置
+        this.ratio = ratio; // 存储像素比例
+    }
+    #random(min, max){
+        return Math.random() * (max - min) + min;
+    }
+    moved(vx, vy){
+        this.x += vx;
+        this.y += vy; 
+    }
+    moveTo(x, y,curve="linear"){
+        const dx = x - this.x;
+        const dy = y - this.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        let force = 1;
+        switch(curve){
+            case "easeIn":
+                force = distance/100;
+                break;
+            case "RevEaseIn":
+                force = -distance/100;
+                break;
+            case "easeInOut":
+                force = distance/100;
+                if(force > 1) force = distance/100;
+                if(force < -1) force = 100/distance;
+                break;
+            case "linear":
+                force = 1;
+                break;
+        }
+        const angle = Math.atan2(dy, dx);
+        const vx = Math.cos(angle) * force;
+        const vy = Math.sin(angle) * force;
+        this.moved(vx, vy);
+        
+        // 检查是否已到达目标位置（距离小于1个CSS像素）
+        if(distance < 1 * this.ratio && !this.hasArrived){
+            this.hasArrived = true;
+            this.x = x;
+            this.y = y;
+        }
+    }
+}
+class Canvas{
+    constructor(element){
+        if(!element||element.nodeName !== 'CANVAS'){
+            throw new Error(`canvas element is required, but received ${element ? element.nodeName : 'null'}`);
+        }
+        this.canvas = element;
+        this.ctx = this.canvas.getContext('2d');
+        this.ratio = window.devicePixelRatio || 1;
+        
+        // 固定宽度为1220px，高度为100vh
+        const fixedWidth = 1220;
+        const fixedHeight = window.innerHeight;
+        
+        // 设置CSS尺寸
+        this.canvas.style.width = `${fixedWidth}px`;
+        this.canvas.style.height = `${fixedHeight}px`;
+        
+        // 设置实际像素尺寸（考虑devicePixelRatio）
+        this.cWidth = this.canvas.width = fixedWidth * this.ratio;
+        this.cHeight = this.canvas.height = fixedHeight * this.ratio;
+        
+        // 触摸状态跟踪
+        this.isTouching = false;
+        this.lastTouchX = 0;
+        this.lastTouchY = 0;
+        
+        this.#init();
+    }
+    #init() {
+        this.ctx.scale(this.ratio, this.ratio); // 关键修复：缩放上下文
+        this.string = CONTENT;
+        this.charWidth = FONT_SIZE + 1; // 使用CSS像素单位
+        this.#initTextPos();
+        this.mouseX = -1000;
+        this.mouseY = -1000;
+        
+        // 鼠标事件监听
+        this.canvas.addEventListener('mousemove', (e) => {
+            const rect = this.canvas.getBoundingClientRect();
+            // 使用CSS像素坐标
+            this.mouseX = (e.clientX - rect.left);
+            this.mouseY = (e.clientY - rect.top);
+        });
+        
+        this.canvas.addEventListener('mouseleave', (e) => {
+            this.mouseX = -1000;
+            this.mouseY = -1000; 
+        });
+        
+        // 触摸事件监听
+        this.canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            this.isTouching = true;
+            const rect = this.canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            this.mouseX = (touch.clientX - rect.left);
+            this.mouseY = (touch.clientY - rect.top);
+            this.lastTouchX = this.mouseX;
+            this.lastTouchY = this.mouseY;
+        }, { passive: false });
+        
+        this.canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (!this.isTouching) return;
+            
+            const rect = this.canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            
+            // 计算相对移动距离
+            const touchX = (touch.clientX - rect.left);
+            const touchY = (touch.clientY - rect.top);
+            
+            // 更新鼠标位置（使用触摸位置）
+            this.mouseX = touchX;
+            this.mouseY = touchY;
+            
+            // 更新最后触摸位置
+            this.lastTouchX = touchX;
+            this.lastTouchY = touchY;
+        }, { passive: false });
+        
+        this.canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            this.isTouching = false;
+            this.mouseX = -1000;
+            this.mouseY = -1000;
+        }, { passive: false });
+        
+        this.canvas.addEventListener('touchcancel', (e) => {
+            e.preventDefault();
+            this.isTouching = false;
+            this.mouseX = -1000;
+            this.mouseY = -1000;
+        }, { passive: false });
+        
+        // 设置要固定的字符ID
+        this.#setFixedChars();
+        
+        // 输出所有字符的ID到控制台，方便调试
+        this.#logAllChars();
+        
+        this.#loop();
+    }
+    
+    // 设置要固定的字符ID
+    #setFixedChars(){
+        // 你要固定的字符ID列表（包含之前和新添加的）
+        const fixedCharIds = [
+            // 之前的第一批
+            "6-10_…_2",
+            "6-11_这_1",
+            "6-27_的_7",
+            "7-10_伤_1",
+            "7-11_寒_1",
+            "7-27_饭_1",
+            "8-3_能_1",
+            "8-4_做_1",
+            "8-5_，_20",
+            "8-6_打_1",
+            "8-7_柴_1",
+            "8-10_养_1",
+            "8-11_蚕_1",
+            "8-12_都_1",
+            "8-13_来_2",
+            "8-14_得_2",
+            "8-15_，_21",
+            "8-16_本_2",
+            "8-17_来_3",
+            "8-27_那_2",
+            "8-28_孩_1",
+            "9-3_快_1",
+            "9-7_村_1",
+            "9-9_倒_1",
+            "9-10_反_1",
+            "9-27_光_2",
+            "9-28_身_1",
+            "10-3_她_7",
+            "10-6_走_1",
+            "10-7_投_1",
+            "10-8_无_1",
+            "10-9_路_1",
+            "10-27_再_2",
+            "10-28_没_2",
+            "11-3_巧_1",
+            "11-10_我_1",
+            "11-11_就_3",
+            "11-12_领_2",
+            "11-13_她_9",
+            "11-14_来_7",
+            "11-15_。_9",
+            "11-26_比_1",
+            "11-27_生_1",
+            "11-28_手_1",
+            "12-3_真_2",
+            "12-6_真_3",
+            "12-7_的_10",
+            "12-13_抬_1",
+            "12-26_着_6",
+            "12-29_\"_5",
+            "13-3_在_8",
+            "13-6_里_2",
+            "13-7_没_4",
+            "13-12_会_3",
+            "13-25_会_4",
+            "13-26_有_8",
+            "13-29_一_6",
+            "13-30_清_1",
+            "14-3_篮_2",
+            "14-6_一_7",
+            "14-7_篮_3",
+            "14-11_我_7",
+            "14-25_他_1",
+            "14-30_的_14",
+            "14-31_，_37",
+            "15-3_去_3",
+            "15-4_了_15",
+            "15-5_。_13",
+            "15-6_我_9",
+            "15-7_就_5",
+            "15-10_后_3",
+            "15-17_米_2",
+            "15-23_蒸_1",
+            "15-24_豆_3",
+            "15-25_。_14",
+            "15-31_没_5",
+            "15-32_有_9",
+            "16-3_见_1",
+            "16-9_，_44",
+            "16-10_没_6",
+            "16-16_毛_3",
+            "16-17_了_17",
+            "16-21_不_4",
+            "16-22_到_4",
+            "16-23_别_1",
+            "16-32_一_9",
+            "16-33_问_1",
+            "16-34_，_45",
+            "17-9_去_7",
+            "17-10_寻_1",
+            "17-11_。_17",
+            "17-12_直_1",
+            "17-13_到_5",
+            "17-14_下_4",
+            "17-15_半_1",
+            "17-16_天_4",
+            "17-17_，_47",
+            "17-20_寻_3",
+            "17-21_去_8",
+            "17-33_挂_2",
+            "17-34_着_7"
+        ];
+        
+        // 标记要固定的字符
+        for(const char of this.charArr){
+            if(fixedCharIds.includes(char.id)){
+                char.isFixed = true;
+                console.log(`固定字符: ${char.id} - "${char.char}"`);
+            }
+        }
+        
+        // 统计并输出固定了哪些字符
+        const fixedChars = this.charArr.filter(char => char.isFixed);
+        console.log(`已固定 ${fixedChars.length} 个字符:`);
+        fixedChars.forEach(char => {
+            console.log(`  ${char.id}: "${char.char}"`);
+        });
+    }
+    
+    // 输出所有字符的ID和位置到控制台
+    #logAllChars(){
+        console.log("=== 所有字符ID列表 ===");
+        console.log("格式: [行号-列号]_字符_出现次数");
+        console.log("-----------------------");
+        
+        // 按行号分组显示
+        const groupedByRow = {};
+        for(const char of this.charArr){
+            const rowMatch = char.id.match(/^(\d+)-(\d+)_(.+)_(\d+)$/);
+            if(rowMatch){
+                const row = parseInt(rowMatch[1]);
+                const col = parseInt(rowMatch[2]);
+                const charText = rowMatch[3];
+                const count = parseInt(rowMatch[4]);
+                
+                if(!groupedByRow[row]){
+                    groupedByRow[row] = [];
+                }
+                
+                groupedByRow[row].push({
+                    id: char.id,
+                    char: charText,
+                    col: col,
+                    count: count
+                });
+            }
+        }
+        
+        // 输出每行的字符
+        Object.keys(groupedByRow).sort((a,b) => a-b).forEach(row => {
+            console.log(`第${row}行:`);
+            groupedByRow[row].forEach(item => {
+                console.log(`  ${item.id}: "${item.char}" (第${item.col}列, 第${item.count}次出现)`);
+            });
+        });
+        
+        console.log("======================");
+    }
+    
+    #initTextPos(){
+        const config = {
+            marginLeft: 20,
+            marginTop: 20,
+            lineHeight: 40,
+        }
+        
+        // 使用固定的CSS宽度来计算最大列数
+        const cssWidth = 1220; // 固定宽度
+        const maxCols = Math.floor((cssWidth - config.marginLeft * 2) / this.charWidth);
+        
+        let rowsCount = 0;
+        let colsCount = 0;
+        let length = 0;
+        this.charArr = [];
+        
+        // 用于统计每个字符出现的次数
+        const charCountMap = {};
+        
+        // 用于生成字符ID
+        const getCharId = (char, row, col) => {
+            const key = `${char}`;
+            if(!charCountMap[key]) {
+                charCountMap[key] = 0;
+            }
+            charCountMap[key]++;
+            return `${row}-${col}_${char}_${charCountMap[key]}`;
+        };
+
+        for(let i = 0; i < this.string.length; i++){
+            let char = this.string[i];
+            //换行
+            if(char === '\n'){
+                rowsCount++;
+                colsCount = 0; // 换行后列号重置为0
+                continue;
+            }
+            if(colsCount >= maxCols){
+                rowsCount++;
+                colsCount = 0; 
+            }
+            
+            // 计算原始位置（使用CSS像素单位）
+            const x = config.marginLeft + colsCount * this.charWidth;
+            const y = config.marginTop + rowsCount * config.lineHeight + FONT_SIZE;
+            
+            // 生成唯一ID：行号-列号_字符_出现次数
+            const charId = getCharId(char, rowsCount + 1, colsCount + 1);
+            
+            // 创建字符实例时传入像素比例
+            this.charArr[length] = new Char(x, y, char, charId, this.ratio);
+            colsCount++;
+            length++;
+        }
+    }
+    draw(){
+        for(const char of this.charArr){
+            // 如果是需要固定的字符且已经到达目标位置，直接跳过移动逻辑
+            if(char.isFixed && char.hasArrived){
+                // 保持位置不变
+                continue;
+            }
+            
+            let dx = this.mouseX - (char.x / this.ratio); // 转换为CSS像素坐标
+            let dy = this.mouseY - (char.y / this.ratio); // 转换为CSS像素坐标
+            let distance = Math.sqrt(dx * dx + dy * dy);
+            
+            // 如果是需要固定的字符但还没到达目标位置，强制向目标位置移动（不受鼠标影响）
+            if(char.isFixed && !char.hasArrived){
+                char.moveTo(char.originX * this.ratio, char.originY * this.ratio, "easeIn");
+            }
+            else if(distance < 300){ // 使用CSS像素距离
+                char.moveTo(this.mouseX * this.ratio, this.mouseY * this.ratio, "RevEaseIn");
+            }else{
+                char.moveTo(char.originX * this.ratio, char.originY * this.ratio, "easeIn");
+            }
+        }
+
+        //渲染 - 使用缩放后的上下文，直接使用CSS像素坐标
+        for(const char of this.charArr){
+            this.ctx.font=`${FONT_SIZE}px Arial`;
+            this.ctx.fillText(char.char, char.x / this.ratio, char.y / this.ratio); 
+        }
+    }
+    #loop(){
+        this.ctx.clearRect(0, 0, this.cWidth / this.ratio, this.cHeight / this.ratio);
+        this.draw();
+        requestAnimationFrame(this.#loop.bind(this));
+    }
+}
+const canvas = new Canvas(document.querySelector('canvas'));
+</script>
+</html>
